@@ -11,7 +11,7 @@
 # access token. Must be HTTPS. If the server is down, the installer aborts
 # with a clear "server offline" message.
 INSTALL_SERVER_URL="https://installtools.solusi-digital.net"
-INSTALL_SERVER_TIMEOUT=5      # health-check timeout in seconds
+INSTALL_SERVER_TIMEOUT=10     # health-check timeout in seconds
 INSTALL_POLL_INTERVAL=3       # seconds between status polls
 INSTALL_POLL_TIMEOUT=300       # max seconds to wait for approval
 
@@ -732,10 +732,35 @@ api_error() {
     echo ""
 }
 
-# Lightweight liveness probe. Returns 0 if the approval server responds.
+# Lightweight liveness probe with one retry. Sets SERVER_LAST_HTTP (000 =
+# unreachable, otherwise the HTTP status), SERVER_LAST_RC (curl exit code)
+# and SERVER_LAST_IP (the IP curl actually connected to) so callers can show
+# WHY the server looks offline: a stale /etc/hosts entry, a broken proxy env
+# or a Cloudflare challenge all used to collapse into one misleading
+# "server offline" message.
+SERVER_LAST_HTTP="000"
+SERVER_LAST_RC="0"
+SERVER_LAST_IP="-"
 server_online() {
-    curl --fail --silent --show-error --max-time "$INSTALL_SERVER_TIMEOUT" \
-         "${INSTALL_SERVER_URL}/api/health" >/dev/null 2>&1
+    local i out code
+    for i in 1 2; do
+        out=$(curl -s -o /dev/null --max-time "$INSTALL_SERVER_TIMEOUT" \
+             -w '%{http_code} %{remote_ip}' "${INSTALL_SERVER_URL}/api/health" 2>/dev/null)
+        SERVER_LAST_RC=$?
+        code=$(printf '%s' "$out" | awk '{print $1}')
+        SERVER_LAST_IP=$(printf '%s' "$out" | awk '{print $2}')
+        [ -z "$SERVER_LAST_IP" ] && SERVER_LAST_IP="-"
+        case "$code" in
+            2??)
+                SERVER_LAST_HTTP="$code"
+                return 0
+                ;;
+        esac
+        SERVER_LAST_HTTP="${code:-000}"
+        [ "$SERVER_LAST_RC" -ne 0 ] && SERVER_LAST_HTTP="000"
+        [ "$i" -lt 2 ] && sleep 2
+    done
+    return 1
 }
 
 # JSON-escape a short string so it is safe inside a double-quoted value.
@@ -865,7 +890,18 @@ dockerhub_login() {
     # 1. Server health check (detect "server offline" early)
     [ "$LANG_CODE" = "id" ] && print_info "Memeriksa server approval..." || print_info "Checking approval server..."
     if ! server_online; then
-        [ "$LANG_CODE" = "id" ] && print_error "$DEVICE_SERVER_OFFLINE" || print_error "$DEVICE_SERVER_OFFLINE"
+        case "$SERVER_LAST_HTTP" in
+            429)
+                [ "$LANG_CODE" = "id" ] && print_error "$DEVICE_RATE_LIMITED" || print_error "$DEVICE_RATE_LIMITED"
+                ;;
+            000)
+                [ "$LANG_CODE" = "id" ] && print_error "$DEVICE_SERVER_OFFLINE" || print_error "$DEVICE_SERVER_OFFLINE"
+                print_info "diag: HTTP=$SERVER_LAST_HTTP curl_rc=$SERVER_LAST_RC ip=$SERVER_LAST_IP"
+                ;;
+            *)
+                [ "$LANG_CODE" = "id" ] && print_error "$DEVICE_HEALTH_FAIL (HTTP $SERVER_LAST_HTTP)" || print_error "$DEVICE_HEALTH_FAIL (HTTP $SERVER_LAST_HTTP)"
+                ;;
+        esac
         echo "========================================================="
         echo ""
         return 1
