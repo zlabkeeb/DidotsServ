@@ -215,6 +215,21 @@ print_error()   { echo -e "${RED}[${MSG_ERROR}]${NC} $1"; }
 print_warning() { echo -e "${YELLOW}[${MSG_WARNING}]${NC} $1"; }
 print_info()    { echo -e "${BLUE}[${MSG_INFO}]${NC} $1"; }
 
+# Interactive input helper. On EOF (SSH disconnect, Ctrl+D, closed terminal)
+# read returns non-zero immediately; menu loops that ignore that status spin
+# forever redrawing menus at full CPU and leave orphaned installer processes
+# behind. Any EOF on an interactive read terminates the installer cleanly.
+safe_read() {
+    local __prompt="$1" __line
+    if ! IFS= read -r -p "$__prompt" __line; then
+        echo ""
+        [ "$LANG_CODE" = "id" ] && print_info "Terminal terputus atau input ditutup. Keluar dari installer..." || print_info "Terminal disconnected or input closed. Exiting installer..."
+        exit 0
+    fi
+    [ -n "${2:-}" ] && printf -v "$2" '%s' "$__line"
+    return 0
+}
+
 get_server_ip() { hostname -I | awk '{print $1}'; }
 
 detect_architecture() {
@@ -306,10 +321,10 @@ wait_for_dpkg_lock() {
 kill_apt_processes() {
     if [ "$LANG_CODE" = "id" ]; then
         print_warning "Mendeteksi proses apt yang berjalan..."
-        read -p "Paksa hentikan proses apt? (y/n): " confirm
+        safe_read "Paksa hentikan proses apt? (y/n): " confirm
     else
         print_warning "Detected running apt processes..."
-        read -p "Force kill apt processes? (y/n): " confirm
+        safe_read "Force kill apt processes? (y/n): " confirm
     fi
 
     if [ "$confirm" = "y" ] || [ "$confirm" = "Y" ]; then
@@ -361,11 +376,11 @@ configure_firewall() {
             if [ "$LANG_CODE" = "id" ]; then
                 print_warning "UFW Firewall terdeteksi AKTIF"
                 print_info "Port yang perlu dibuka: ${ports[*]}"
-                read -p "Buka port secara otomatis? (y/n): " confirm
+                safe_read "Buka port secara otomatis? (y/n): " confirm
             else
                 print_warning "UFW Firewall detected ACTIVE"
                 print_info "Ports that need to be opened: ${ports[*]}"
-                read -p "Open ports automatically? (y/n): " confirm
+                safe_read "Open ports automatically? (y/n): " confirm
             fi
 
             if [ "$confirm" = "y" ] || [ "$confirm" = "Y" ]; then
@@ -1029,14 +1044,14 @@ choose_memory_limit() {
         echo "  [1] 50% dari total RAM (${RAM_50} MB)" >&2
         echo "  [2] Unlimited (Tidak ada limit)" >&2
         echo "" >&2
-        read -p "Pilih 1 atau 2 (kosongkan untuk otomatis): " ram_choice
+        safe_read "Pilih 1 atau 2 (kosongkan untuk otomatis): " ram_choice
     else
         print_info "Total System RAM: ${TOTAL_RAM} MB" >&2
         print_info "Choose RAM limit for $service_name:" >&2
         echo "  [1] 50% of total RAM (${RAM_50} MB)" >&2
         echo "  [2] Unlimited (No limit)" >&2
         echo "" >&2
-        read -p "Choose 1 or 2 (leave empty for auto): " ram_choice
+        safe_read "Choose 1 or 2 (leave empty for auto): " ram_choice
     fi
 
     if [ -z "$ram_choice" ]; then
@@ -1235,10 +1250,10 @@ uninstall_docker() {
     echo ""
     if [ "$LANG_CODE" = "id" ]; then
         print_warning "PERINGATAN: Ini akan menghapus Docker, semua container, images, volumes, dan networks!"
-        read -p "Apakah Anda yakin? (y/n): " confirm
+        safe_read "Apakah Anda yakin? (y/n): " confirm
     else
         print_warning "WARNING: This will remove Docker, all containers, images, volumes, and networks!"
-        read -p "Are you sure? (y/n): " confirm
+        safe_read "Are you sure? (y/n): " confirm
     fi
 
     [ "$confirm" != "y" ] && [ "$confirm" != "Y" ] && { [ "$LANG_CODE" = "id" ] && print_info "Uninstall dibatalkan" || print_info "Uninstall cancelled"; return 1; }
@@ -1324,10 +1339,10 @@ install_genieacs() {
     if [ -d "genieacs" ]; then
         if [ "$LANG_CODE" = "id" ]; then
             print_warning "Direktori genieacs sudah ada!"
-            read -p "Hapus dan buat ulang? (y/n): " confirm
+            safe_read "Hapus dan buat ulang? (y/n): " confirm
         else
             print_warning "GenieACS directory already exists!"
-            read -p "Remove and recreate? (y/n): " confirm
+            safe_read "Remove and recreate? (y/n): " confirm
         fi
 
         if [ "$confirm" = "y" ] || [ "$confirm" = "Y" ]; then
@@ -1565,10 +1580,10 @@ uninstall_genieacs() {
     echo ""
     if [ "$LANG_CODE" = "id" ]; then
         print_warning "PERINGATAN: Ini akan menghapus GenieACS, database, dan semua data!"
-        read -p "Apakah Anda yakin? (y/n): " confirm
+        safe_read "Apakah Anda yakin? (y/n): " confirm
     else
         print_warning "WARNING: This will remove GenieACS, database, and all data!"
-        read -p "Are you sure? (y/n): " confirm
+        safe_read "Are you sure? (y/n): " confirm
     fi
 
     [ "$confirm" != "y" ] && [ "$confirm" != "Y" ] && { [ "$LANG_CODE" = "id" ] && print_info "Uninstall dibatalkan" || print_info "Uninstall cancelled"; return 1; }
@@ -1595,7 +1610,11 @@ uninstall_genieacs() {
 
     if [ "$(check_ufw_status)" = "active" ]; then
         echo ""
-        [ "$LANG_CODE" = "id" ] && read -p "Hapus rules firewall GenieACS? (y/n): " remove_fw || read -p "Remove GenieACS firewall rules? (y/n): " remove_fw
+        if [ "$LANG_CODE" = "id" ]; then
+            safe_read "Hapus rules firewall GenieACS? (y/n): " remove_fw
+        else
+            safe_read "Remove GenieACS firewall rules? (y/n): " remove_fw
+        fi
         if [ "$remove_fw" = "y" ] || [ "$remove_fw" = "Y" ]; then
             ufw delete allow 3000/tcp 2>/dev/null; ufw delete allow 7547/tcp 2>/dev/null
             ufw delete allow 7557/tcp 2>/dev/null; ufw delete allow 7567/tcp 2>/dev/null
@@ -1851,7 +1870,11 @@ EOF
 uninstall_genieacs_panel() {
     show_installation_header
     [ "$LANG_CODE" = "id" ] && animated_text "⚠️  PERINGATAN: Ini akan menghapus GenieACS Panel!" 0.05 || animated_text "⚠️  WARNING: This will remove GenieACS Panel!" 0.05
-    [ "$LANG_CODE" = "id" ] && read -p "Apakah Anda yakin? (y/n): " confirm || read -p "Are you sure? (y/n): " confirm
+    if [ "$LANG_CODE" = "id" ]; then
+        safe_read "Apakah Anda yakin? (y/n): " confirm
+    else
+        safe_read "Are you sure? (y/n): " confirm
+    fi
     [ "$confirm" != "y" ] && [ "$confirm" != "Y" ] && { [ "$LANG_CODE" = "id" ] && print_info "Uninstall dibatalkan" || print_info "Uninstall cancelled"; return 1; }
 
     echo ""; echo "========================================================="; [ "$LANG_CODE" = "id" ] && animated_text "🗑️  Memulai proses uninstall GenieACS Panel..." 0.08 || animated_text "🗑️  Starting GenieACS Panel uninstall process..." 0.08; echo "========================================================="; echo ""
@@ -1870,7 +1893,11 @@ uninstall_genieacs_panel() {
 
     if [ "$(check_ufw_status)" = "active" ]; then
         echo ""
-        [ "$LANG_CODE" = "id" ] && read -p "Hapus rules firewall GenieACS Panel? (y/n): " remove_fw || read -p "Remove GenieACS Panel firewall rules? (y/n): " remove_fw
+        if [ "$LANG_CODE" = "id" ]; then
+            safe_read "Hapus rules firewall GenieACS Panel? (y/n): " remove_fw
+        else
+            safe_read "Remove GenieACS Panel firewall rules? (y/n): " remove_fw
+        fi
         if [ "$remove_fw" = "y" ] || [ "$remove_fw" = "Y" ]; then
             [ "$LANG_CODE" = "id" ] && loading_animation "🔥 Menghapus rules firewall" || loading_animation "🔥 Removing firewall rules"
             ufw delete allow 1997/tcp 2>/dev/null; ufw reload &> /dev/null
@@ -2135,7 +2162,11 @@ EOF
 uninstall_customer_portal() {
     show_installation_header
     [ "$LANG_CODE" = "id" ] && animated_text "⚠️  PERINGATAN: Ini akan menghapus Customer Portal!" 0.05 || animated_text "⚠️  WARNING: This will remove Customer Portal!" 0.05
-    [ "$LANG_CODE" = "id" ] && read -p "Apakah Anda yakin? (y/n): " confirm || read -p "Are you sure? (y/n): " confirm
+    if [ "$LANG_CODE" = "id" ]; then
+        safe_read "Apakah Anda yakin? (y/n): " confirm
+    else
+        safe_read "Are you sure? (y/n): " confirm
+    fi
     [ "$confirm" != "y" ] && [ "$confirm" != "Y" ] && { [ "$LANG_CODE" = "id" ] && print_info "Uninstall dibatalkan" || print_info "Uninstall cancelled"; return 1; }
 
     echo ""; echo "========================================================="; [ "$LANG_CODE" = "id" ] && animated_text "🗑️  Memulai proses uninstall Customer Portal..." 0.08 || animated_text "🗑️  Starting Customer Portal uninstall process..." 0.08; echo "========================================================="; echo ""
@@ -2151,7 +2182,11 @@ uninstall_customer_portal() {
 
     if [ "$(check_ufw_status)" = "active" ]; then
         echo ""
-        [ "$LANG_CODE" = "id" ] && read -p "Hapus rules firewall Customer Portal? (y/n): " remove_fw || read -p "Remove Customer Portal firewall rules? (y/n): " remove_fw
+        if [ "$LANG_CODE" = "id" ]; then
+            safe_read "Hapus rules firewall Customer Portal? (y/n): " remove_fw
+        else
+            safe_read "Remove Customer Portal firewall rules? (y/n): " remove_fw
+        fi
         if [ "$remove_fw" = "y" ] || [ "$remove_fw" = "Y" ]; then
             [ "$LANG_CODE" = "id" ] && loading_animation "🔥 Menghapus rules firewall" || loading_animation "🔥 Removing firewall rules"
             ufw delete allow 1998/tcp 2>/dev/null; ufw reload &> /dev/null
@@ -2316,11 +2351,11 @@ show_customer_portal_menu() {
 docker_menu() {
     while true; do
         show_docker_menu
-        read -p "$MSG_CHOOSE (0-1): " choice
+        safe_read "$MSG_CHOOSE (0-1): " choice
         case $choice in
-            1) uninstall_docker && print_success "$MSG_PROCESS_COMPLETE" || print_error "$MSG_PROCESS_FAILED"; read -p "$MSG_PRESS_ENTER";;
+            1) uninstall_docker && print_success "$MSG_PROCESS_COMPLETE" || print_error "$MSG_PROCESS_FAILED"; safe_read "$MSG_PRESS_ENTER";;
             0) return;;
-            *) print_error "$MSG_INVALID_CHOICE"; read -p "$MSG_PRESS_ENTER";;
+            *) print_error "$MSG_INVALID_CHOICE"; safe_read "$MSG_PRESS_ENTER";;
         esac
     done
 }
@@ -2328,13 +2363,13 @@ docker_menu() {
 genieacs_menu() {
     while true; do
         show_genieacs_menu
-        read -p "$MSG_CHOOSE (0-3): " choice
+        safe_read "$MSG_CHOOSE (0-3): " choice
         case $choice in
-            1) install_genieacs && print_success "$MSG_PROCESS_COMPLETE" || print_error "$MSG_PROCESS_FAILED"; read -p "$MSG_PRESS_ENTER";;
-            2) configure_genieacs && print_success "$MSG_PROCESS_COMPLETE" || print_error "$MSG_PROCESS_FAILED"; read -p "$MSG_PRESS_ENTER";;
-            3) uninstall_genieacs && print_success "$MSG_PROCESS_COMPLETE" || print_error "$MSG_PROCESS_FAILED"; read -p "$MSG_PRESS_ENTER";;
+            1) install_genieacs && print_success "$MSG_PROCESS_COMPLETE" || print_error "$MSG_PROCESS_FAILED"; safe_read "$MSG_PRESS_ENTER";;
+            2) configure_genieacs && print_success "$MSG_PROCESS_COMPLETE" || print_error "$MSG_PROCESS_FAILED"; safe_read "$MSG_PRESS_ENTER";;
+            3) uninstall_genieacs && print_success "$MSG_PROCESS_COMPLETE" || print_error "$MSG_PROCESS_FAILED"; safe_read "$MSG_PRESS_ENTER";;
             0) return;;
-            *) print_error "$MSG_INVALID_CHOICE"; read -p "$MSG_PRESS_ENTER";;
+            *) print_error "$MSG_INVALID_CHOICE"; safe_read "$MSG_PRESS_ENTER";;
         esac
     done
 }
@@ -2342,13 +2377,13 @@ genieacs_menu() {
 panel_menu() {
     while true; do
         show_panel_menu
-        read -p "$MSG_CHOOSE (0-3): " choice
+        safe_read "$MSG_CHOOSE (0-3): " choice
         case $choice in
-            1) install_genieacs_panel && print_success "$MSG_PROCESS_COMPLETE" || print_error "$MSG_PROCESS_FAILED"; read -p "$MSG_PRESS_ENTER";;
-            2) update_genieacs_panel && print_success "$MSG_PROCESS_COMPLETE" || print_error "$MSG_PROCESS_FAILED"; read -p "$MSG_PRESS_ENTER";;
-            3) uninstall_genieacs_panel && print_success "$MSG_PROCESS_COMPLETE" || print_error "$MSG_PROCESS_FAILED"; read -p "$MSG_PRESS_ENTER";;
+            1) install_genieacs_panel && print_success "$MSG_PROCESS_COMPLETE" || print_error "$MSG_PROCESS_FAILED"; safe_read "$MSG_PRESS_ENTER";;
+            2) update_genieacs_panel && print_success "$MSG_PROCESS_COMPLETE" || print_error "$MSG_PROCESS_FAILED"; safe_read "$MSG_PRESS_ENTER";;
+            3) uninstall_genieacs_panel && print_success "$MSG_PROCESS_COMPLETE" || print_error "$MSG_PROCESS_FAILED"; safe_read "$MSG_PRESS_ENTER";;
             0) return;;
-            *) print_error "$MSG_INVALID_CHOICE"; read -p "$MSG_PRESS_ENTER";;
+            *) print_error "$MSG_INVALID_CHOICE"; safe_read "$MSG_PRESS_ENTER";;
         esac
     done
 }
@@ -2356,20 +2391,20 @@ panel_menu() {
 customer_portal_menu() {
     while true; do
         show_customer_portal_menu
-        read -p "$MSG_CHOOSE (0-3): " choice
+        safe_read "$MSG_CHOOSE (0-3): " choice
         case $choice in
-            1) install_customer_portal && print_success "$MSG_PROCESS_COMPLETE" || print_error "$MSG_PROCESS_FAILED"; read -p "$MSG_PRESS_ENTER";;
-            2) update_customer_portal && print_success "$MSG_PROCESS_COMPLETE" || print_error "$MSG_PROCESS_FAILED"; read -p "$MSG_PRESS_ENTER";;
-            3) uninstall_customer_portal && print_success "$MSG_PROCESS_COMPLETE" || print_error "$MSG_PROCESS_FAILED"; read -p "$MSG_PRESS_ENTER";;
+            1) install_customer_portal && print_success "$MSG_PROCESS_COMPLETE" || print_error "$MSG_PROCESS_FAILED"; safe_read "$MSG_PRESS_ENTER";;
+            2) update_customer_portal && print_success "$MSG_PROCESS_COMPLETE" || print_error "$MSG_PROCESS_FAILED"; safe_read "$MSG_PRESS_ENTER";;
+            3) uninstall_customer_portal && print_success "$MSG_PROCESS_COMPLETE" || print_error "$MSG_PROCESS_FAILED"; safe_read "$MSG_PRESS_ENTER";;
             0) return;;
-            *) print_error "$MSG_INVALID_CHOICE"; read -p "$MSG_PRESS_ENTER";;
+            *) print_error "$MSG_INVALID_CHOICE"; safe_read "$MSG_PRESS_ENTER";;
         esac
     done
 }
 
 main() {
-    # Ensure cleanup runs on exit; Ctrl+C / termination exit immediately
-    trap 'exit 0' INT TERM
+    # Ensure cleanup runs on exit; Ctrl+C / hangup / termination exit immediately
+    trap 'exit 0' INT TERM HUP
     trap cleanup_logout EXIT
 
     # 1. Pre-flight readiness check
@@ -2380,10 +2415,10 @@ main() {
         echo ""
         if [ "$LANG_CODE" = "id" ]; then
             print_warning "$PREFLIGHT_INSTALL_DOCKER_PROMPT"
-            read -p "Install Docker sekarang? (y/n): " install_docker_now
+            safe_read "Install Docker sekarang? (y/n): " install_docker_now
         else
             print_warning "$PREFLIGHT_INSTALL_DOCKER_PROMPT"
-            read -p "Install Docker now? (y/n): " install_docker_now
+            safe_read "Install Docker now? (y/n): " install_docker_now
         fi
 
         if [ "$install_docker_now" = "y" ] || [ "$install_docker_now" = "Y" ]; then
@@ -2400,15 +2435,15 @@ main() {
     # 4. Main installer menu
     while true; do
         show_menu
-        read -p "$MSG_CHOOSE (1-6): " choice
+        safe_read "$MSG_CHOOSE (1-6): " choice
         case $choice in
             1) docker_menu;;
             2) genieacs_menu;;
             3) panel_menu;;
             4) customer_portal_menu;;
-            5) show_status; read -p "$MSG_PRESS_ENTER";;
+            5) show_status; safe_read "$MSG_PRESS_ENTER";;
             6) print_info "$MSG_THANK_YOU"; print_info "$EXIT_MESSAGE"; exit 0;;
-            *) print_error "$MSG_INVALID_CHOICE"; read -p "$MSG_PRESS_ENTER";;
+            *) print_error "$MSG_INVALID_CHOICE"; safe_read "$MSG_PRESS_ENTER";;
         esac
     done
 }
