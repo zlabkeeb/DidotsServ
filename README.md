@@ -18,7 +18,7 @@
 
 ![version](https://img.shields.io/badge/v10-brightgreen?style=flat-square&logo=github)
 ![platform](https://img.shields.io/badge/Ubuntu%20%7C%20Debian-4A90D9?style=flat-square&logo=linux&logoColor=white)
-![arch](https://img.shields.io/badge/amd64%20%7C%20arm64%20%7C%20armhf-orange?style=flat-square)
+![arch](https://img.shields.io/badge/amd64%20%7C%20arm64-orange?style=flat-square)
 ![lang](https://img.shields.io/badge/bash-121011?style=flat-square&logo=gnu-bash&logoColor=white)
 ![docker](https://img.shields.io/badge/docker-2496ED?style=flat-square&logo=docker&logoColor=white)
 ![proxmox](https://img.shields.io/badge/Proxmox%20LXC%20%7C%20KVM-orange?style=flat-square)
@@ -142,7 +142,7 @@ Pilih menu (1-6):
 ## 🖥️ Environment yang didukung
 
 - **OS** — Ubuntu 20.04 / 22.04 / 24.04 · Debian 10 / 11 / 12 · Armbian · Raspberry Pi OS
-- **Arch** — `amd64` · `arm64` · `armhf`
+- **Arch** — `amd64` · `arm64`
 - **Mode** — Native Linux, WSL2
 - **Proxmox** — VE host (bare-metal), KVM VM, LXC container (butuh **Nesting** enabled)
   - LXC tanpa nesting dideteksi di preflight → installer abort dengan instruksi `pct set <CTID> -features nesting=1`
