@@ -16,7 +16,7 @@
 
 <br>
 
-![version](https://img.shields.io/badge/v9-brightgreen?style=flat-square&logo=github)
+![version](https://img.shields.io/badge/v10-brightgreen?style=flat-square&logo=github)
 ![platform](https://img.shields.io/badge/Ubuntu%20%7C%20Debian-4A90D9?style=flat-square&logo=linux&logoColor=white)
 ![arch](https://img.shields.io/badge/amd64%20%7C%20arm64%20%7C%20armhf-orange?style=flat-square)
 ![lang](https://img.shields.io/badge/bash-121011?style=flat-square&logo=gnu-bash&logoColor=white)
@@ -40,7 +40,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/zlabkeeb/DidotsServ/main/ins
 ## 🖥️ Preview menu
 
 ```
-  Interactive Installer v9
+  Interactive Installer v10
 
   [1] Docker
   [2] GenieACS
@@ -154,7 +154,7 @@ Pilih menu (1-6):
 
 ```
 DidotsServ/
-├── install.sh               ← entry point (v9)
+├── install.sh               ← entry point (v10)
 ├── db/                      ← seed data ACS (BSON, di-download otomatis saat install)
 │   ├── cache.bson
 │   ├── config.bson
