@@ -1429,7 +1429,7 @@ ${DEPLOY_BLOCK}
       - GENIEACS_UI_ACCESS_LOG_FILE=/var/log/genieacs/genieacs-ui-access.log
       - GENIEACS_UI_JWT_SECRET=${GENIEACS_JWT_SECRET}
     hostname: genieacs
-    image: drumsergio/genieacs:latest
+    image: solusidigitalnet/genieacs:1.2.16
     ports:
       - "3000:3000"
       - "7547:7547"
@@ -1635,7 +1635,7 @@ uninstall_genieacs() {
     docker rm genieacs mongo-genieacs 2>/dev/null
 
     [ "$LANG_CODE" = "id" ] && print_info "Menghapus Docker images..." || print_info "Removing Docker images..."
-    docker rmi drumsergio/genieacs:latest 2>/dev/null
+    docker rmi solusidigitalnet/genieacs:1.2.16 2>/dev/null
     docker rmi mongo:4.4.6 2>/dev/null
 
     [ "$LANG_CODE" = "id" ] && print_info "Menghapus network..." || print_info "Removing network..."
