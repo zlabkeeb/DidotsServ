@@ -1,7 +1,6 @@
 <div align="center">
 
-<sub>
-<pre>
+```
 ▄▀▀▀  ▄▄  █ ▄  ▄  ▄▄▄ ▀                    
  ▀▀▄ █  █ █ █  █ ▀▀▄▄ █                    
 ▀▀▀   ▀▀  ▀  ▀▀▀ ▀▀▀  ▀                    
@@ -10,8 +9,7 @@
 █  █ █ █  █ █  █   █  █  █ █ ▀▄█ █▀▀▀  █   
 ▀▀▀  ▀  ▀▀█ ▀   ▀▀  ▀▀▀▀ ▀ ▀   ▀  ▀▀▀   ▀▀ 
         ▀▀                                 
-</pre>
-</sub>
+```
 
 **toolkit deploy ACS stack — cepat, bersih, no drama** ☕
 
