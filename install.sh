@@ -24,7 +24,7 @@ GITHUB_BRANCH="main"
 GITHUB_RAW_BASE="https://raw.githubusercontent.com/${GITHUB_USER}/${GITHUB_REPO}/${GITHUB_BRANCH}"
 DB_URL="${GITHUB_RAW_BASE}/db"
 
-INSTALLER_VERSION="9"
+INSTALLER_VERSION="10"
 
 # ============================================================
 # CONFIGURATION - Customer Portal (standalone)
